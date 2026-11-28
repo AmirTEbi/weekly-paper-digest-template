@@ -1,0 +1,73 @@
+name: Set up from a description
+
+# A form that writes the whole search configuration for you:
+# Actions → "Set up from a description" → Run workflow → describe your research.
+# Needs the LLM_API_KEY secret (a Gemini API key). It then starts the first digest.
+
+on:
+  # The push trigger only makes GitHub register this workflow in repositories
+  # created from the template (the job below is skipped for pushes).
+  push:
+    branches: [main]
+    paths: [.github/workflows/setup.yml]
+  workflow_dispatch:
+    inputs:
+      description:
+        description: "Describe your research in a few sentences: field, methods, questions, model systems, anything a colleague would need to know to spot papers for you."
+        required: true
+        type: string
+
+permissions:
+  contents: write   # commit config.yaml
+  actions: write    # start the first digest
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    if: ${{ github.event_name == 'workflow_dispatch' }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyyaml requests openpyxl numpy   # digest.py's light imports; no model needed here
+
+      - name: Check the API key is set
+        env:
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+        run: |
+          if [ -z "$LLM_API_KEY" ]; then
+            echo "::error::The LLM_API_KEY secret is missing. Add it under Settings → Secrets and variables → Actions → New repository secret (name: LLM_API_KEY, value: your Gemini API key from https://aistudio.google.com/apikey), then run this again."
+            exit 1
+          fi
+
+      - name: Generate config.yaml
+        env:
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          DESCRIPTION: ${{ inputs.description }}
+        run: python digest.py generate-config "$DESCRIPTION"
+
+      - name: Commit and start the first digest
+        run: |
+          git config user.name "${{ github.repository_owner }}"
+          git config user.email "${{ github.repository_owner }}@users.noreply.github.com"
+          git add config.yaml
+          git commit -m "Set up search configuration from research description"
+          git push
+          gh workflow run weekly.yml --ref main
+          {
+            echo "### Configuration written — your first digest is now running."
+            echo "It takes 20–30 minutes; you'll get an email when it's done."
+            echo
+            echo "Topics and venues chosen for you (edit \`config.yaml\` any time to adjust):"
+            echo '```yaml'
+            python - <<'EOF'
+          import yaml; c = yaml.safe_load(open("config.yaml"))
+          print("topics:", ", ".join(c["topics"]))
+          print("venues:", ", ".join(v["name"] if isinstance(v, dict) else v for v in c["venues"]))
+          print("relevance queries:"); [print(" -", q) for q in c["relevance"]["queries"]]
+          EOF
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

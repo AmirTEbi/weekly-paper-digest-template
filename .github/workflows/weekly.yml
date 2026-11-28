@@ -1,0 +1,111 @@
+name: Weekly paper digest
+
+on:
+  schedule:
+    # Every Friday at 07:00 UTC (08:00/09:00 in Belgium depending on DST).
+    - cron: "0 7 * * 5"
+  push:
+    # Saving config.yaml on GitHub runs a digest right away, so beginners never
+    # have to find the "Run workflow" button.
+    branches: [main]
+    paths: [config.yaml]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Build the spreadsheet only (no email, no seen.json update)"
+        type: boolean
+        default: false
+      seed:
+        description: "First run: mark the current backlog as seen, send nothing"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write   # commit seen.json, create releases
+  issues: write     # open the weekly digest issue
+
+concurrency:
+  group: weekly-digest
+  cancel-in-progress: false
+
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    # Don't run on the very first commit of a repo created from the template
+    # (the welcome issue guides the person to edit config.yaml first).
+    if: ${{ github.event_name != 'push' || github.event.before != '0000000000000000000000000000000000000000' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Cache embedding model
+        uses: actions/cache@v4
+        with:
+          path: /home/runner/.cache/fastembed
+          key: fastembed-${{ hashFiles('config.yaml') }}
+          restore-keys: fastembed-
+
+      - name: Run digest
+        env:
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          FASTEMBED_CACHE_PATH: /home/runner/.cache/fastembed
+        run: |
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            python digest.py --dry-run
+          elif [ "${{ inputs.seed }}" = "true" ]; then
+            python digest.py --seed
+          elif [ -n "$SMTP_USER" ]; then
+            python digest.py            # email delivery
+          else
+            python digest.py --no-email # delivery via GitHub release + issue (next step)
+          fi
+
+      - name: Upload spreadsheet as artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: digest-${{ github.run_id }}
+          path: data/digest-*.xlsx
+          retention-days: 90
+
+      # Credential-free delivery: attach the spreadsheet to a release and open an issue
+      # with the summary. The @mention makes GitHub email the repository owner.
+      - name: Publish as GitHub release + issue
+        if: ${{ inputs.dry_run != true && inputs.seed != true && env.SMTP_USER == '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+        run: |
+          set -e
+          XLSX=$(ls data/digest-*.xlsx | tail -1)
+          MD="${XLSX%.xlsx}.md"
+          DATE=$(basename "$XLSX" .xlsx | sed 's/digest-//')
+          TAG="digest-$DATE"
+          # A second run on the same day (e.g. manual + scheduled) gets its own tag.
+          if gh release view "$TAG" >/dev/null 2>&1; then TAG="$TAG-run${{ github.run_number }}"; fi
+          gh release create "$TAG" "$XLSX" --title "Paper digest $DATE" --notes-file "$MD"
+          URL=$(gh release view "$TAG" --json url -q .url)
+          { echo "@${{ github.repository_owner }} your weekly paper digest is ready."; echo;
+            echo "**Spreadsheet:** $URL"; echo; cat "$MD"; } > issue.md
+          gh issue create --title "Paper digest $DATE" --body-file issue.md --label digest || \
+          gh issue create --title "Paper digest $DATE" --body-file issue.md
+
+      - name: Commit seen.json / sources.json
+        if: ${{ inputs.dry_run != true }}
+        run: |
+          git config user.name "${{ github.repository_owner }}"
+          git config user.email "${{ github.repository_owner }}@users.noreply.github.com"
+          git add data/seen.json data/sources.json
+          git diff --cached --quiet && exit 0
+          git commit -m "chore: update digest state $(date -u +%F)"
+          # The branch may have moved while the digest ran (e.g. a config edit); rebase and retry.
+          for i in 1 2 3; do git pull --rebase origin main && git push && exit 0; sleep 5; done
+          exit 1

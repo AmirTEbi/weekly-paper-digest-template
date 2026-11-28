@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.venv/
+data/digest-*.xlsx
+data/digest-*.md
+issue.md
+.env

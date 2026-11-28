@@ -1,0 +1,49 @@
+name: Welcome
+
+# Runs once, on the first commit of a repository created from the template (or on
+# the first upload to an empty repository), and opens an issue with the setup steps.
+# GitHub emails that issue to the owner.
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  issues: write
+
+jobs:
+  welcome:
+    runs-on: ubuntu-latest
+    if: ${{ github.event.before == '0000000000000000000000000000000000000000' && !github.event.repository.is_template }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      OWNER: ${{ github.repository_owner }}
+    steps:
+      - name: Open the setup issue
+        run: |
+          cat > body.md <<EOF
+          @$OWNER welcome! Your paper digest is almost ready. Everything below happens in the browser.
+
+          ### 1. Get a free AI key (2 minutes)
+          Open **https://aistudio.google.com/apikey**, sign in with a Google account, click **Create API key**, and copy the key (it starts with \`AIza\`). The free tier is enough for this tool.
+
+          ### 2. Give the key to this repository
+          Open **[Settings → Secrets → New repository secret](https://github.com/$REPO/settings/secrets/actions/new)**, type **\`LLM_API_KEY\`** as the name, paste the key as the value, click **Add secret**. (Nobody can read it back afterwards, not even you.)
+
+          ### 3. Describe your research
+          Open **[Actions → Set up from a description](https://github.com/$REPO/actions/workflows/setup.yml)**, click **Run workflow** (right-hand side), write a few sentences about your research — field, methods, questions, model systems — and click the green **Run workflow**. The AI writes the whole search configuration for you and starts your first digest.
+
+          ### 4. Wait, then read
+          The first digest takes 20–30 minutes. You'll get an email from GitHub (like this one) with the ranked papers, each with a one-line reason why it matters to you; the spreadsheet is under **[Releases](https://github.com/$REPO/releases)**. From then on a new digest arrives **every Friday**.
+
+          ---
+          **Prefer to skip the AI?** Edit **[config.yaml](https://github.com/$REPO/edit/main/config.yaml)** by hand (the ★ blocks) and press **Commit changes** — that also starts a digest. Papers are then ranked by a built-in model, without the written reasons.
+
+          **Adding a topic later:** **[Actions → Add topic](https://github.com/$REPO/actions/workflows/add-topic.yml)** → Run workflow.
+
+          **Not getting emails?** Check [github.com/settings/notifications](https://github.com/settings/notifications): "Participating, @mentions" must include **Email**.
+
+          **To stop everything:** [Settings → delete this repository](https://github.com/$REPO/settings#danger-zone).
+          EOF
+          gh issue create --repo "$REPO" --title "Welcome — finish setup in 4 steps" --body-file body.md

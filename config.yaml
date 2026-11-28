@@ -1,0 +1,163 @@
+# Weekly paper digest configuration.
+#
+# NEW HERE? Easiest: don't edit this file at all — use Actions → "Set up from a
+# description" and the AI fills in the ★ blocks (topics, venues, relevance) for you.
+# Editing by hand also works: keep the spacing at the start of lines exactly like
+# the examples. Saving this file on GitHub ("Commit changes") starts a digest
+# right away; after that one runs every Friday.
+
+# Who receives the spreadsheet (one or more addresses).
+recipients:
+  - you@example.com   # only used for optional SMTP email delivery
+
+# A few sentences about your research, in plain language. The AI judge uses this
+# to decide how relevant each paper is. Filled in by "Set up from a description".
+# --- generated: description start
+research_description: ""
+# --- generated: description end
+
+# AI judge (optional, recommended). Needs the LLM_API_KEY secret (a free Gemini key
+# from https://aistudio.google.com/apikey). After the local ranking, Gemini re-scores
+# the remaining papers against research_description and writes one line per paper
+# saying why it matters. Without the key everything still works, just without this.
+llm:
+  enabled: true
+  model: gemini-3.8-flash         # cheaper: gemini-3.5-flash-lite
+  min_relevance: 50               # drop papers the AI scores below this (0 = keep all)
+  max_papers: 200                 # cost cap: at most this many papers judged per run
+  batch_size: 15
+
+# ★ TOPICS. Each topic is a list of search keywords; a paper is included if it
+# matches ANY keyword of ANY topic, and the spreadsheet shows which topics it hit.
+#   - Quoted keyword  '"gene regulatory network"'  → exact phrase (prefix-tolerant: matches "networks")
+#   - Unquoted keyword  'causal immunology'          → all words must appear anywhere
+# Add a topic by editing this block, or run:
+#   python digest.py add-topic "Topic name" '"keyword one"' 'keyword two'
+# --- generated: topics start
+topics:
+  Machine learning:
+    - '"machine learning"'
+    - '"deep learning"'
+    - '"neural network"'
+  LLMs:
+    - '"large language model"'
+    - '"LLM"'
+    - '"foundation model"'
+  AI agents:
+    - '"AI agent"'
+    - '"LLM agent"'
+    - '"agentic"'
+    - '"multi-agent"'
+  Causal machine learning:
+    - '"causal inference"'
+    - '"causal discovery"'
+    - '"causal machine learning"'
+    - '"causal representation"'
+    - '"structural causal model"'
+  Causal systems immunology:
+    - '"systems immunology"'
+    - 'causal immun'
+  Computational biology:
+    - '"computational biology"'
+    - '"single-cell"'
+    - '"single cell"'
+  Systems biology:
+    - '"systems biology"'
+    - '"cell state"'
+  Kupffer cells:
+    - '"Kupffer"'
+    - '"liver macrophage"'
+  Spatial omics:
+    - '"spatial omics"'
+    - '"spatial transcriptomics"'
+    - '"spatial proteomics"'
+  Multi-omics:
+    - '"multi-omics"'
+    - '"multiomics"'
+    - '"multimodal single-cell"'
+  Bioinformatics:
+    - '"bioinformatics"'
+    - '"RNA-seq"'
+    - '"scRNA-seq"'
+  Representation learning:
+    - '"representation learning"'
+    - '"self-supervised"'
+    - '"contrastive learning"'
+    - '"embedding"'
+  Gene regulatory networks:
+    - '"gene regulatory network"'
+    - '"gene regulation"'
+    - '"transcription factor"'
+
+# --- generated: topics end
+
+# ★ RELEVANCE. Every paper is scored 0-100 against each query below with a
+# local cross-encoder reranker (free, CPU, a few minutes on the GitHub runner);
+# its relevance is the best score over all queries, so a paper only has to fit
+# one facet of your research. The spreadsheet is sorted by relevance and papers
+# below min_relevance are dropped (0 = keep everything, just rank).
+# Scores are bimodal: clearly on-topic papers score 60-100, unrelated ones 0-10.
+# Keep queries short and concrete; add one for each facet you care about.
+relevance:
+  enabled: true
+  # --- generated: queries start
+  queries:
+    - causal inference, causal discovery or causal machine learning methods
+    - "systems immunology: immune cells, macrophages, Kupffer cells, immune response modelling"
+    - single-cell, spatial transcriptomics or multi-omics data analysis of cells and tissues
+    - gene regulatory network inference and transcriptional regulation
+    - machine learning or foundation models trained on biological data such as cells, genes, proteins or tissues
+  # --- generated: queries end
+  min_relevance: 20
+  model: Xenova/ms-marco-MiniLM-L-12-v2
+
+# ★ VENUES. Each entry is either a plain name (looked up in OpenAlex)
+# or {name: ..., id: S...} with an explicit OpenAlex source id (most reliable;
+# find ids at https://api.openalex.org/sources?search=<name>).
+# The run log and email list how each name was resolved — check them once.
+# --- generated: venues start
+venues:
+  # --- AI / ML ---
+  - {name: NeurIPS, id: S4306420609}
+  - {name: ICML, id: S4306419644}
+  - {name: ICLR, id: S4306419637}
+  - {name: Journal of Machine Learning Research, id: S118988714}
+  - {name: IEEE TPAMI, id: S199944782}
+  - {name: Nature Machine Intelligence, id: S2912241403}
+  # --- General science ---
+  - {name: Nature, id: S137773608}
+  - {name: Science, id: S3880285}
+  - {name: PNAS, id: S125754415}
+  # --- Biomedical ---
+  - {name: Cell, id: S110447773}
+  - {name: NEJM, id: S62468778}
+  - {name: The Lancet, id: S49861241}
+  - {name: Nature Medicine, id: S203256638}
+  - {name: Nature Methods, id: S127827428}
+  - {name: Nature Biotechnology, id: S106963461}
+  - {name: Nature Genetics, id: S137905309}
+  - {name: Nature Immunology, id: S41063453}
+  - {name: Immunity, id: S199671312}
+  - {name: Cell Systems, id: S2764739556}
+  - {name: Genome Biology, id: S81160022}
+  - {name: Bioinformatics, id: S52395412}
+# --- generated: venues end
+
+# Venue papers published in the last N days are considered; papers already
+# sent (tracked in data/seen.json) are skipped. Conference proceedings are
+# often indexed weeks after the event, so keep this window generous.
+days_back: 60
+
+# Preprints (second sheet). Set enabled: false to turn off.
+preprints:
+  enabled: true
+  days_back: 7                    # submissions in the last N days
+  max_per_keyword: 100
+  # arXiv categories to keep (empty = all). q-bio.* listed explicitly; cs.CL etc. can be added.
+  arxiv_categories: [cs.LG, cs.AI, stat.ML, q-bio.QM, q-bio.GN, q-bio.MN, q-bio.CB, q-bio.TO, q-bio.BM, q-bio.NC, q-bio.PE, q-bio.SC, q-bio.OT]
+  biorxiv: true                   # also search bioRxiv/medRxiv
+
+# Email settings (credentials come from environment variables / GitHub secrets).
+email:
+  subject: "Weekly paper digest — {date}"
+  max_rows_in_body: 25            # papers listed inline in the email body

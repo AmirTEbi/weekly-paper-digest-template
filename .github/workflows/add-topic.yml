@@ -1,0 +1,58 @@
+name: Add topic
+
+# A form for adding a topic without editing config.yaml by hand:
+# Actions → Add topic → Run workflow → fill in the two boxes.
+
+on:
+  # The push trigger only makes GitHub register this workflow in repositories
+  # created from the template (the job below is skipped for pushes).
+  push:
+    branches: [main]
+    paths: [.github/workflows/add-topic.yml]
+  workflow_dispatch:
+    inputs:
+      topic:
+        description: "Topic name, e.g. Liver biology"
+        required: true
+        type: string
+      keywords:
+        description: "Search keywords, separated by commas. Multi-word phrases are matched exactly, e.g. hepatocyte, liver fibrosis, Kupffer cell"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  add:
+    runs-on: ubuntu-latest
+    if: ${{ github.event_name == 'workflow_dispatch' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyyaml requests openpyxl numpy   # digest.py's light imports; no model needed here
+      - name: Add the topic to config.yaml
+        env:
+          TOPIC: ${{ inputs.topic }}
+          KEYWORDS: ${{ inputs.keywords }}
+        run: |
+          python - <<'EOF'
+          import os, subprocess, yaml
+          topic = os.environ["TOPIC"].strip()
+          kws = [k.strip() for k in os.environ["KEYWORDS"].split(",") if k.strip()]
+          # Multi-word keywords become exact phrases (quoted); single words match as-is.
+          kws = [f'"{k}"' if " " in k and not k.startswith('"') else k for k in kws]
+          subprocess.run(["python", "digest.py", "add-topic", topic, *kws], check=True)
+          cfg = yaml.safe_load(open("config.yaml"))          # validates the result
+          print("Topics now:", ", ".join(cfg["topics"]))
+          EOF
+      - name: Commit
+        run: |
+          git config user.name "${{ github.repository_owner }}"
+          git config user.email "${{ github.repository_owner }}@users.noreply.github.com"
+          git add config.yaml
+          git commit -m "Add topic: ${{ inputs.topic }}"
+          git push
+          echo "### Added topic **${{ inputs.topic }}**. It will be included from the next digest on." >> "$GITHUB_STEP_SUMMARY"
